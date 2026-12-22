@@ -1,0 +1,2 @@
+# Lockfile intentionally empty: standard library only, nothing to pin.
+# Verified against CPython 3.11/3.12 stdlib.

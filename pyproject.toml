@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "retail-demand-data-science"
+version = "0.1.0"
+description = "Retail demand data science from scratch: time-series decomposition, robust anomaly detection, difference-in-differences with placebos, bootstrap CIs, data-quality checks. Stdlib only, synthetic data."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Stephanie Coombs" }]
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

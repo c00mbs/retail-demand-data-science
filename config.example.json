@@ -1,0 +1,12 @@
+{
+  "period": 7,
+  "mad_threshold": 3.5,
+  "cusum_k": 0.5,
+  "cusum_h": 5.0,
+  "n_days": 364,
+  "n_stores": 40,
+  "n_pre": 8,
+  "n_post": 8,
+  "true_effect": 12.0,
+  "seed": 42
+}
