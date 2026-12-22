@@ -11,6 +11,7 @@ from retail_demand_ds.did import (difference_in_differences, bootstrap_did_ci,
     placebo_timing, permutation_placebo)
 from retail_demand_ds.quality import check_series
 from retail_demand_ds.bootstrap import bootstrap_mean_ci
+from retail_demand_ds.forecast import compare_models, residual_drift, train_final
 
 def main():
     d=generate_daily_demand(n_days=364,seed=42)
@@ -65,4 +66,36 @@ def main():
     null=generate_did_panel(n_stores=40,n_pre=8,n_post=8,effect=0.0,seed=42)
     rn=difference_in_differences(null["panel"],8)
     print(f"did null effect: estimate={rn['estimate']:.4f} (true 0) se={rn['se']:.4f}")
+    # --- ML forecasting: walk-forward vs seasonal-naive, conformal, drift ---
+    print("ml forecasting: expanding walk-forward (7 folds, min_train=182, "
+          "fold=28d), one-step-ahead, fit<calibration<test in every fold, "
+          "90% split-conformal intervals; hyperparameters fixed, not tuned "
+          "on these folds")
+    results=compare_models(d["values"],d["dates"])
+    for kind,res in results.items():
+        m=res["metrics"]; drift=residual_drift(res["residuals"])
+        print(f"forecast {kind}: n={m['n']} mae={m['mae']:.4f} rmse={m['rmse']:.4f} "
+              f"smape={m['smape']:.4f} r2={m['r2']:.4f} "
+              f"coverage90={res['interval_coverage']:.4f} "
+              f"mean_width={res['mean_interval_width']:.2f}")
+        print(f"forecast {kind} residual drift: first_half_mae={drift['first_half_mae']:.2f} "
+              f"second_half_mae={drift['second_half_mae']:.2f} "
+              f"mean_shift={drift['mean_shift_pooled_sd']:+.3f} pooled SD "
+              f"ks_halves={drift['ks_statistic_halves']:.4f} "
+              f"window_mae={[round(v,1) for v in drift['window_mae']]}")
+    for kind in ("ridge","gbstumps"):
+        art=train_final(d["values"],d["dates"],kind=kind)
+        cal=art["training"]["calibration_metrics"]
+        top=art["permutation_importance_calibration"]["features"][:5]
+        print(f"forecast {kind} final artifact: calibration n={cal['n']} "
+              f"mae={cal['mae']:.4f} rmse={cal['rmse']:.4f} "
+              f"conformal_half_width={art['conformal']['half_width']:.2f}")
+        print(f"forecast {kind} permutation importance (calibration, RMSE increase): "
+              + ", ".join(f"{f['feature']}={f['rmse_increase_mean']:.2f}" for f in top))
+    for seed in (1,2,3):
+        dd=generate_daily_demand(n_days=364,seed=seed)
+        rr=compare_models(dd["values"],dd["dates"])
+        print(f"forecast seed={seed}: " + " ".join(
+            f"{kind}_mae={rr[kind]['metrics']['mae']:.2f}/rmse={rr[kind]['metrics']['rmse']:.2f}"
+            f"/cov={rr[kind]['interval_coverage']:.3f}" for kind in rr))
 if __name__=="__main__": main()

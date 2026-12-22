@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "retail-demand-data-science"
-version = "0.1.0"
-description = "Retail demand data science from scratch: time-series decomposition, robust anomaly detection, difference-in-differences with placebos, bootstrap CIs, data-quality checks. Stdlib only, synthetic data."
+version = "0.2.0"
+description = "Retail demand data science from scratch: time-series decomposition, robust anomaly detection, difference-in-differences with placebos, bootstrap CIs, data-quality checks, and ML forecasting (ridge + gradient-boosted stumps, walk-forward CV, split-conformal intervals). Stdlib only, synthetic data."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

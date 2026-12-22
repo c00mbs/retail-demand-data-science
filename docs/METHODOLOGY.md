@@ -38,7 +38,69 @@ Checks: missing, non-finite/non-numeric, negative, duplicate dates, date
 gaps/irregular steps, out-of-order dates, longest identical-value run
 (stuck-feed smell). Reports indices and issues; fixes nothing silently.
 
+## ML forecasting
+Features (24) for target day t use only values before t plus t's calendar:
+lags 1/2/3/7/14/21/28, trailing 7/28-day rolling mean and SD, lag and
+rolling-mean differences, same-weekday spread, weekday one-hot, weekend flag,
+and day-of-year sin/cos. Models predict the deviation from an anchor — the
+median of the same weekday over the previous four weeks — and level features
+are expressed relative to the anchor. This anchoring was adopted after an
+absolute-level version failed walk-forward evaluation during development
+(ridge RMSE ≈42.9 vs seasonal-naive 41.8, with large late-period bias):
+with a single year of trend + annual seasonality, absolute lag/rolling
+levels are collinear with calendar terms, the fit does not anchor on recent
+values, and it breaks as the annual phase leaves the training range. The
+median anchor is also robust to one anomalous week, unlike lag-7 alone.
+
+Models, all from scratch: ridge regression (standardised features, scaler
+fit on training rows only, normal equations via Gaussian elimination with
+partial pivoting, alpha=10, unpenalised intercept = training mean);
+gradient-boosted decision stumps (squared loss, exhaustive search over every
+feature and midpoint threshold with cumulative-sum SSE scans, 200 stumps,
+learning rate 0.08, min leaf 10, deterministic — no subsampling);
+seasonal-naive (same weekday last week) as the baseline every model must
+beat. Hyperparameters are fixed constants, not tuned on the evaluation
+folds. The anchoring design choice *was* informed by seed-42 walk-forward
+results, so those numbers are development-informed; seeds 1–3 are reported
+as a cross-check on other synthetic draws.
+
+Evaluation is expanding-window walk-forward: 7 folds, minimum train 182
+days, 28-day test blocks. Within each fold, fit targets < calibration
+targets < test targets (calibration = last 20% of the training period).
+Test predictions are one-step-ahead — features for day t may use actual
+values from earlier test days, as a daily forecaster would — so they do not
+measure multi-day-ahead accuracy. Metrics: MAE, RMSE, sMAPE, R².
+
+Prediction intervals are split-conformal: half-width = the
+ceil((n+1)(1-alpha)) rank of |calibration residuals|, alpha=0.10. The
+textbook guarantee needs exchangeability, which time series violate, so
+coverage and width are measured on the test blocks instead of assumed.
+The shipped artifact (train_final) fits on the earliest 80% of feature rows
+and calibrates on the latest 20%; it deliberately does not refit on the
+calibration slice. Recursive multi-step inference feeds predictions back
+as lags; beyond step 1 the half-width scales by sqrt(step) as an explicitly
+labelled heuristic.
+
+Permutation importance shuffles one feature column at a time (5 seeded
+repeats) on the held-out calibration slice and reports RMSE increase;
+correlated features share credit, so small values mean redundancy, not
+irrelevance. Intrinsic importance (|standardised ridge coefficient|; split
+SSE-gain share for stumps) is stored in the artifact alongside it.
+Residual drift compares first vs second half of walk-forward residuals
+(mean, MAE, mean shift in pooled-SD units, two-sample KS statistic) plus
+per-28-day window MAE. Artifacts are JSON (schema
+`retail-demand-forecast/1`) with feature names, target transform, conformal
+width, and training provenance including the synthetic-data label; loading
+validates schema/features and rejects corrupt widths. No pickle anywhere.
+
 ## Threats to validity
 Large injected anomalies flatter detection metrics; DiD ground truth is
 constant-effect/single-date; decomposition assumes stable seasonality;
 bootstrap CIs for the daily mean ignore autocorrelation (labelled in output).
+Forecasting: synthetic single series with known weekly/annual structure and
+no exogenous drivers, promotions, holidays, or stockouts; injected anomalies
+inflate RMSE for every model including the baseline; one-step-ahead
+walk-forward accuracy does not transfer to multi-day horizons; conformal
+coverage is measured under violated exchangeability; seed-42 numbers
+informed one design choice (anchoring), mitigated only partly by reporting
+seeds 1–3.
